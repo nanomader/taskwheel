@@ -1,0 +1,4 @@
+interface:
+  display_name: "TaskWheel"
+  short_description: "Prepare a batch of tickets and verify each change"
+  default_prompt: "Use $taskwheel to prepare these tickets together, collect essential decisions once and deliver separate local reviews."

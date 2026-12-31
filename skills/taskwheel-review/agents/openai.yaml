@@ -1,0 +1,4 @@
+interface:
+  display_name: "TaskWheel Review"
+  short_description: "Check promised outcomes on the code being reviewed"
+  default_prompt: "Use $taskwheel-review to verify these tickets against their original requests and decisions."
