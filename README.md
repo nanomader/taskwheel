@@ -9,7 +9,40 @@ Use TaskWheel when several tickets share a decision but you want to review each 
 
 ## Get the two skills
 
-[Download the archive](https://github.com/nanomader/taskwheel/archive/refs/heads/main.zip) and extract it. Copy just `skills/taskwheel` and `skills/taskwheel-review` into your agent’s skills directory. For Codex you can use `~/.agents/skills/`. Keep each folder intact, including `agents/openai.yaml`. Start a fresh session in your project. No TaskWheel app is required.
+[TaskWheel v0.1.0](https://github.com/nanomader/taskwheel/releases/tag/v0.1.0) contains both skills and the MIT license. No TaskWheel app is required.
+
+```sh
+brew install nanomader/tap/taskwheel
+```
+
+Homebrew stores the files under `share/taskwheel`. Review them before enabling them. For Codex, link both folders once. If either destination already exists, inspect it first.
+
+```sh
+mkdir -p ~/.agents/skills
+for skill in taskwheel taskwheel-review; do
+  dest="$HOME/.agents/skills/$skill"
+  if [ ! -e "$dest" ] && [ ! -L "$dest" ]; then
+    ln -s "$(brew --prefix)/opt/taskwheel/share/taskwheel/$skill" "$dest"
+  fi
+done
+```
+
+Start a fresh session in your project. The links follow `brew upgrade taskwheel`. Remove the links you created before running `brew uninstall taskwheel`.
+
+### Verify the signed archive
+
+The TaskWheel release workflow on GitHub Actions signs build provenance for the archive with Sigstore. Homebrew checks the archive digest. To verify the signature separately, run these commands in an empty directory with the GitHub CLI.
+
+```sh
+repo=nanomader/taskwheel
+file=taskwheel-0.1.0.tar.gz
+gh release download v0.1.0 -R "$repo" -p "$file" -p "$file.sigstore.json"
+gh attestation verify "$file" -R "$repo" --bundle "$file.sigstore.json" \
+  --signer-workflow "$repo/.github/workflows/release.yml" \
+  --source-ref refs/tags/v0.1.0 --deny-self-hosted-runners
+```
+
+For a manual installation, extract the verified archive and copy both folders under `skills/` into your agent’s skills directory. Keep each `agents/openai.yaml` in place.
 
 ## One decision across two tickets
 
