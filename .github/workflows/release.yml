@@ -3,13 +3,18 @@ on:
   push:
     tags: ['v*']
   workflow_dispatch:
+    inputs:
+      job:
+        type: choice
+        options: [test-tap, package]
+        required: true
 
 permissions:
   contents: read
 
 jobs:
   package:
-    if: github.event_name == 'push'
+    if: github.event_name == 'push' || inputs.job == 'package'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -19,8 +24,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          ref: ${{ inputs.job == 'package' && 'refs/tags/v0.1.0' || github.ref }}
       - name: Package the two skills
         run: |
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            test "$(git rev-parse HEAD)" = 7a6d2ddaf368eaffc4d304bc2b26bc428614afd8 || exit 1
+            GITHUB_REF_NAME=v0.1.0
+          fi
           [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 1
           name="taskwheel-${GITHUB_REF_NAME#v}"
           git archive --prefix="$name/" HEAD LICENSE skills/taskwheel skills/taskwheel-review > "$name.tar"
@@ -41,7 +51,7 @@ jobs:
           if-no-files-found: error
 
   test-tap:
-    if: github.event_name == 'workflow_dispatch'
+    if: inputs.job == 'test-tap'
     runs-on: macos-latest
     env:
       HOMEBREW_NO_AUTO_UPDATE: '1'

@@ -31,7 +31,7 @@ Start a fresh session in your project. The links follow `brew upgrade taskwheel`
 
 ### Verify the signed archive
 
-The TaskWheel release workflow on GitHub Actions signs build provenance for the archive with Sigstore. Homebrew checks the archive digest. To verify the signature separately, run these commands in an empty directory with the GitHub CLI.
+The [release workflow](.github/workflows/release.yml) on GitHub Actions checks out the pinned v0.1.0 commit and signs build provenance for the archive with Sigstore. Homebrew checks the archive digest. To verify the signature separately, run these commands in an empty directory with the GitHub CLI.
 
 ```sh
 repo=nanomader/taskwheel
@@ -39,7 +39,7 @@ file=taskwheel-0.1.0.tar.gz
 gh release download v0.1.0 -R "$repo" -p "$file" -p "$file.sigstore.json"
 gh attestation verify "$file" -R "$repo" --bundle "$file.sigstore.json" \
   --signer-workflow "$repo/.github/workflows/release.yml" \
-  --source-ref refs/tags/v0.1.0 --deny-self-hosted-runners
+  --source-ref refs/heads/main --deny-self-hosted-runners
 ```
 
 For a manual installation, extract the verified archive and copy both folders under `skills/` into your agent’s skills directory. Keep each `agents/openai.yaml` in place.
