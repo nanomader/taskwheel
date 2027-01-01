@@ -19,18 +19,17 @@ Review the two skills in https://github.com/nanomader/taskwheel.
 Explain what they do, then install them for this agent.
 ```
 
-<details>
-<summary>Other ways to install the skills</summary>
-
-Choose one method.
-
-* Ask the [Codex skill installer](https://learn.chatgpt.com/docs/build-skills) for `skills/taskwheel` and `skills/taskwheel-review` from this repository.
-* Copy both complete [skill folders](skills/) into `~/.claude/skills/` for [Claude Code](https://code.claude.com/docs/en/skills) or `~/.agents/skills/` for Codex.
-* With Node.js, use the [skills CLI](https://github.com/vercel-labs/skills/blob/main/docs/commands.md#skills-add). Choose your agent and both skills when prompted.
+Or use the [skills CLI](https://github.com/vercel-labs/skills) with Node.js. Choose your agent and both skills when prompted.
 
 ```sh
 npx skills add nanomader/taskwheel --global --copy
 ```
+
+<details>
+<summary>Other ways to install the skills</summary>
+
+* Ask the [Codex skill installer](https://learn.chatgpt.com/docs/build-skills) for `skills/taskwheel` and `skills/taskwheel-review` from this repository.
+* Copy both complete [skill folders](skills/) into `~/.claude/skills/` for [Claude Code](https://code.claude.com/docs/en/skills) or `~/.agents/skills/` for Codex.
 
 </details>
 
