@@ -35,7 +35,7 @@ npx skills add nanomader/taskwheel --global --copy
 </details>
 
 <details>
-<summary>Homebrew and the signed release</summary>
+<summary><a name="verify-the-signed-archive"></a>Install with Homebrew or verify the signed archive</summary>
 
 [TaskWheel v0.1.0](https://github.com/nanomader/taskwheel/releases/tag/v0.1.0) includes both skills and the MIT license.
 
@@ -58,7 +58,7 @@ done
 
 Remove only the links you created before running `brew uninstall taskwheel`.
 
-### Verify the signed archive
+**Verify the signed archive**
 
 Homebrew checks the archive checksum. To verify the Sigstore attestation from our [release workflow](.github/workflows/release.yml), run these commands in an empty directory with the GitHub CLI.
 
