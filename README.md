@@ -76,6 +76,8 @@ For a manual installation, extract the verified archive and copy both folders un
 
 ## Try it
 
+For a local queue with a shared batch draft, one briefing and independent review, [run the optional browser UI with Codex CLI](ui/README.md).
+
 Open a new chat in your project. Paste or attach your tickets.
 
 > Use TaskWheel for this ticket. The CSV export stops at the first page. Include every matching order.
