@@ -24,18 +24,18 @@ function escapeText(value) {
   return String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 }
 
-function verified(run, index) {
-  return [run.work, run.review].every(report => report.outcomes[index].status === 'verified');
-}
-
 function status(run, index) {
   let label = stages[run.phase], tone = '';
   if (run.phase === 'finished') {
     const total = run.tickets.length;
-    const passed = index === undefined ? run.verified === total : verified(run, index);
+    const passed = index === undefined ? run.verified === total : run.verdicts[index].verified;
     label = index === undefined ? run.verified + ' of ' + total + ' verified' :
       passed ? 'Verified' : 'Incomplete';
     tone = passed ? 'good' : 'ask';
+    if (index === undefined && total > 1 && run.combined_issue) {
+      label += ' · Check combination';
+      tone = 'ask';
+    }
   } else if (needsAnswer(run)) {
     const n = run.questions.length;
     label = n + (n === 1 ? ' question' : ' questions');
@@ -87,7 +87,8 @@ function tickets() {
       if (!groups.has(key)) groups.set(key, {
         name: key === run.id ? title(run.tickets[0]) + ' · ' + date(run) : key, rows: []
       });
-      groups.get(key).rows.push(row(run.id + '/' + i, ticket, date(run), status(run, i)));
+      const to = needsAnswer(run) ? run.id : run.id + '/' + i;
+      groups.get(key).rows.push(row(to, ticket, date(run), status(run, i)));
     });
   }
   return '<header><h1>Tickets</h1><label>Group by <select id="group"><option>Batch</option><option ' +
@@ -115,7 +116,9 @@ function composer(view, index) {
   return back(standalone ? 'batches' : 'draft', standalone ? 'Batches' : 'Batch draft') +
     '<h1>' + (edit ? 'Edit ticket' : 'Add ticket') + '</h1><form id="compose">' +
     '<label>Ticket<textarea required name="ticket" rows="7" placeholder="What should change? How will you check it?">' +
-    escapeText(edit ? state.draft[index] : '') + '</textarea></label><footer><span class="muted">' +
+    escapeText(edit ? state.draft[index] : '') + '</textarea></label>' +
+    '<p id="stale" class="ask" role="alert" hidden>The draft changed. Copy your text before you ' +
+    link('draft', 'reopen the latest draft') + '.</p><footer><span class="muted">' +
     escapeText(state.project) + ' · Local review</span><div class="actions">' +
     (standalone ? '<button class="primary" value="now">Run now</button>' : '') +
     '<button value="draft" class="' + (standalone ? '' : 'primary') + '">' +
@@ -145,13 +148,31 @@ function details(name, value) {
   return '<details><summary>' + name + '</summary><p class="text">' + escapeText(value) + '</p></details>';
 }
 
+function revisions(work, review) {
+  const code = value => '<code>' + escapeText(value?.trim() || 'Missing') + '</code>';
+  return '<div class="revisions"><span>Implementation ' + code(work) +
+    '</span><span>Review ' + code(review) + '</span></div>';
+}
+
+function combinedCheck(run) {
+  if (run.phase !== 'finished' || run.tickets.length < 2) return '';
+  const issue = run.combined_issue;
+  return '<section class="example"><h3>Combined changes</h3>' +
+    (issue ? '<p class="ask">' + escapeText(issue) + '</p>' +
+      revisions(run.work.combined_revision, run.review.combined_revision) :
+      '<p>Both reports name <code>' + escapeText(run.work.combined_revision) + '</code></p>') +
+    '</section>';
+}
+
 function ticketResult(run, i) {
   const reports = [run.work, run.review].filter(Boolean).map(r => r.outcomes[i]);
-  const missing = [...new Set(reports.map(r => r.missing).filter(Boolean))];
+  const issues = run.verdicts?.[i].issues || reports.map(r => r.missing).filter(Boolean);
   return '<article><header><h3>' + (i + 1) + '. ' + escapeText(title(run.tickets[i])) + '</h3>' +
-    status(run, i) + '</header>' + missing.map(m => '<p class="ask text">' + escapeText(m) + '</p>').join('') +
+    status(run, i) + '</header>' + issues.map(m => '<p class="ask text">' + escapeText(m) + '</p>').join('') +
+    (run.verdicts ? revisions(reports[0].revision, reports[1].revision) : '') +
     reports.map((r, n) => details(n ? 'Independent review' : 'Implementation checks',
-      r.evidence + '\n' + r.revision)).join('') + details('Original ticket', run.tickets[i]) + '</article>';
+      run.verdicts ? r.evidence : r.evidence + '\n' + r.revision)).join('') +
+    details('Original ticket', run.tickets[i]) + '</article>';
 }
 
 function runPage(run, index) {
@@ -164,12 +185,15 @@ function runPage(run, index) {
   const heading = back(tab, tab === 'tickets' ? 'Tickets' : 'Batches') +
     '<header><h1>' + name + '</h1>' + (!single && run.phase === 'finished' ? '' : destination) + '</header>' +
     '<p class="muted">' + count(run.tickets.length) + ' · ' + date(run) + '</p>';
-  if (single) return heading + ticketResult(run, +index);
+  if (single) {
+    const problem = run.error ? '<p class="ask">' + escapeText(run.error) + '</p>' : '';
+    return heading + problem + ticketResult(run, +index);
+  }
   const originals = details('Original tickets', run.tickets.map((t, i) => (i + 1) + '. ' + t).join('\n\n'));
   if (needsAnswer(run)) return heading + originals + briefing(run);
   // Surface gaps before successful work while retaining the original ticket numbers.
   const indexes = run.tickets.map((_, i) => i);
-  if (run.review) indexes.sort((a, b) => Number(verified(run, a)) - Number(verified(run, b)));
+  if (run.verdicts) indexes.sort((a, b) => run.verdicts[a].verified - run.verdicts[b].verified);
   const message = run.error || ({
     queued: 'Waiting for the project worker.',
     interrupted: 'The server stopped during this run. Check local changes before starting again.',
@@ -181,7 +205,7 @@ function runPage(run, index) {
     (run.answers ? details('Submitted briefing', run.questions.map((q, i) =>
       [q.context, q.example, q.question, ...q.suggestions.map(s => s.answer + ' · ' + s.consequence),
         'Your answer · ' + run.answers[i]].join('\n')).join('\n\n')) : '') +
-    (run.work ? indexes.map(i => ticketResult(run, i)).join('') +
+    combinedCheck(run) + (run.work ? indexes.map(i => ticketResult(run, i)).join('') +
       details('Local review details', run.work.review_details) +
       (run.review ? details('Independent review details', run.review.review_details) : '') : originals) +
     (run.thread ? details('Agent sessions', run.thread + (run.review_thread ? '\n' + run.review_thread : '')) : '');
@@ -252,7 +276,9 @@ async function refresh() {
     const next = await api('state');
     if (token !== request) return;
     // Preserve an open editor against remote changes. Its save uses the original version.
-    if ($('#compose') && state) {
+    if ($('#compose') && state && next.version !== state.version) {
+      $('#compose button[value="draft"]').disabled = true;
+      $('#stale').hidden = false;
       next.version = state.version;
       next.draft = state.draft;
     }
@@ -267,6 +293,16 @@ async function refresh() {
   }
 }
 
+async function submit(action, data) {
+  try {
+    await api(action, data);
+  } catch (e) {
+    // A dropped reply may follow a successful commit. Retry only with the same request ID.
+    if (!data.id || !(e instanceof TypeError || e.name === 'TimeoutError')) throw e;
+    await api(action, data);
+  }
+}
+
 async function send(action, data, target) {
   if (busy) return;
   busy = true;
@@ -275,13 +311,18 @@ async function send(action, data, target) {
   page.inert = true;
   error('');
   try {
-    await api(action, data);
+    await submit(action, data);
     if (action === 'answer') sessionStorage.removeItem(data.id);
     state = await api('state');
     if (route() === from && route() !== target) location.hash = target;
     else render();
-  } catch (e) { error(e.message); }
-  finally { busy = false; page.inert = false; }
+  } catch (e) {
+    error(e.message);
+  } finally {
+    busy = false;
+    page.inert = false;
+    if (!warning.hidden) refresh();
+  }
 }
 
 function saveDraft(tickets) {
@@ -329,7 +370,7 @@ page.addEventListener('click', event => {
   }
   if (!action) return;
   if (action === 'start') {
-    const id = crypto.randomUUID();
+    const id = button.dataset.id ||= crypto.randomUUID();
     return send('start', {version:state.version, id}, id);
   }
   const items = [...state.draft], i = Number(index);

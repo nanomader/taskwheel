@@ -22,8 +22,10 @@ def array(item):
 QUESTION = record(tickets=array(NUMBER), context=TEXT, example=TEXT, question=TEXT,
                   suggestions=array(record(answer=TEXT, consequence=TEXT)))
 OUTCOME = record(ticket=NUMBER, status={"type": "string", "enum": ["verified", "incomplete"]},
-                 evidence=TEXT, missing=TEXT, revision=TEXT)
-REPORT = record(outcomes=array(OUTCOME), review_details=TEXT)
+                 evidence=TEXT, missing=TEXT, revision=dict(
+                     TEXT, description="Full Git commit ID checked for this ticket. Empty if unavailable."))
+REPORT = record(outcomes=array(OUTCOME), review_details=TEXT, combined_revision=dict(
+    TEXT, description="Full Git commit ID checked for the combined changes. Empty if unavailable."))
 # Only the first turn can surface questions. Both later turns must account for every ticket.
 FIRST = record(response={"anyOf": [record(questions=array(QUESTION)), REPORT]})
 
@@ -46,12 +48,7 @@ def validate(reply, count, schema):
         rows = reply["outcomes"]
         if len(rows) != count or {row["ticket"] for row in rows} != numbers:
             raise AgentError("The agent did not account for every ticket exactly once.")
-        for row in rows:
-            if row["status"] == "verified":
-                if not row["evidence"].strip() or row["missing"].strip():
-                    raise AgentError("A verified outcome lacks evidence or still has gaps.")
-            elif row["status"] != "incomplete" or not row["missing"].strip():
-                raise AgentError("The agent did not explain an incomplete outcome.")
+        # A gap in one ticket belongs in that ticket's verdict. Keep its siblings reviewable.
         rows.sort(key=lambda row: row["ticket"])
     return reply
 

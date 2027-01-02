@@ -7,6 +7,7 @@ from contextlib import closing, contextmanager
 from uuid import UUID
 
 from agent import AgentError, run_turn
+from verification import compare
 
 
 class Conflict(Exception):
@@ -43,37 +44,63 @@ class Store:
             version, tickets = db.execute("SELECT * FROM draft").fetchone()
             runs = [dict(json.loads(data), id=key, phase=phase)
                     for key, phase, data in db.execute("SELECT * FROM runs ORDER BY rowid DESC")]
+        for run in runs:
+            if run["phase"] == "finished":
+                # Older totals only counted success flags. Never infer a historical Git check.
+                if "verdicts" not in run:
+                    run["verdicts"] = [dict(verified=False, issues=["This run predates commit checks."])
+                                       for _ in run["tickets"]]
+                    run["combined_issue"] = "No recorded commit check."
+                run["verified"] = sum(v["verified"] for v in run["verdicts"])
         return dict(project=self.project.name, version=version, draft=json.loads(tickets), runs=runs)
 
     def submit(self, action, body):
         with self.transaction() as db:
-            if action in ("draft", "start"):
-                version, saved = db.execute("SELECT * FROM draft").fetchone()
-                if version != body["version"]:
-                    raise Conflict("The draft changed elsewhere. Check the latest draft before saving.")
-                tickets = strings(body["tickets"], empty=True) if action == "draft" else []
-                db.execute("UPDATE draft SET version=version+1, tickets=?", (json.dumps(tickets),))
-                if action == "draft":
-                    return
+            if action == "draft":
+                self.replace_draft(db, body["version"], strings(body["tickets"], empty=True))
+                return
+
             key = str(UUID(body["id"]))
+            row = db.execute("SELECT phase, data FROM runs WHERE id=?", (key,)).fetchone()
+            existing = json.loads(row[1]) if row else None
             if action == "answer":
-                row = db.execute("SELECT data FROM runs WHERE id=? AND phase='briefing'", (key,)).fetchone()
-                if not row:
+                answers = strings(body["answers"])
+                if existing and existing.get("answers") == answers:
+                    return
+                if not row or row[0] != "briefing":
                     raise Conflict("This briefing is no longer awaiting answers.")
-                run = json.loads(row[0])
-                run["answers"] = strings(body["answers"])
-                if len(run["answers"]) != len(run["questions"]):
+                if len(answers) != len(existing["questions"]):
                     raise ValueError
-                db.execute("UPDATE runs SET phase='queued', data=? WHERE id=?", (json.dumps(run), key))
-            elif action in ("start", "now"):
-                tickets = strings(json.loads(saved) if action == "start" else [body["ticket"]])
-                data = dict(batch=action == "start", tickets=tickets, created=int(time.time()))
-                try:
-                    db.execute("INSERT INTO runs VALUES (?, 'queued', ?)", (key, json.dumps(data)))
-                except sqlite3.IntegrityError:
-                    raise Conflict("This run was already submitted.") from None
-            else:
+                existing["answers"] = answers
+                db.execute("UPDATE runs SET phase='queued', data=? WHERE id=?", (json.dumps(existing), key))
+                return
+
+            if action not in ("start", "now"):
                 raise ValueError
+            batch = action == "start"
+            # The browser can lose the reply after commit. Match the original request before
+            # touching the draft, which may already contain the next batch.
+            if existing:
+                same = (existing.get("draft_version") == body["version"] if batch
+                        else existing["tickets"] == [body["ticket"]])
+                if existing["batch"] == batch and same:
+                    return
+                raise Conflict("This run ID already belongs to a different request.")
+            data = dict(batch=batch, created=int(time.time()))
+            if batch:
+                data["draft_version"] = body["version"]
+                data["tickets"] = strings(self.replace_draft(db, body["version"], []))
+            else:
+                data["tickets"] = strings([body["ticket"]])
+            db.execute("INSERT INTO runs VALUES (?, 'queued', ?)", (key, json.dumps(data)))
+
+    @staticmethod
+    def replace_draft(db, expected, tickets):
+        version, saved = db.execute("SELECT * FROM draft").fetchone()
+        if type(expected) is not int or expected != version:
+            raise Conflict("The draft changed elsewhere. Check the latest draft before saving.")
+        db.execute("UPDATE draft SET version=version+1, tickets=?", (json.dumps(tickets),))
+        return json.loads(saved)
 
     def advance(self, agent=run_turn):
         with self.transaction() as db:
@@ -103,9 +130,7 @@ class Store:
                 remember("work", result)
                 review = agent(self.project, run, remember)
                 run["review"] = review
-                # Never count a missing implementation check as a pass just because review passed.
-                run["verified"] = sum(a["status"] == b["status"] == "verified"
-                                      for a, b in zip(result["outcomes"], review["outcomes"], strict=True))
+                run["verdicts"], run["combined_issue"] = compare(self.project, result, review)
                 phase = "finished"
         except Exception as exc:
             # Keep the queue moving without exposing agent output or local paths to the page.

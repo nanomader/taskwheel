@@ -92,7 +92,7 @@ footer, fieldset, article { border: 0; border-top: 1px solid var(--line); paddin
 .row b, .row small { display: block; }
 .row small { margin-top: 4px; }
 a.row:hover { background: var(--side); }
-.status { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 600; white-space: nowrap; }
+.status { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 600; flex-shrink: 0; max-width: 100%; }
 .active { color: var(--accent); }
 .ask { color: var(--amber); }
 .good { color: var(--green); }
@@ -118,6 +118,10 @@ a.row:hover { background: var(--side); }
 fieldset { display: grid; gap: 12px; }
 legend { padding: 0 8px 0 0; color: var(--amber); font-size: 14px; }
 .suggestion { text-align: left; font-weight: 400; line-height: 1.5; }
+code { font-size: 13px; overflow-wrap: anywhere; color: var(--ink); }
+.revisions { display: flex; flex-wrap: wrap; gap: 4px 24px; margin: 10px 0; color: var(--muted); font-size: 13px; }
+.revisions span { min-width: 0; }
+.revisions code { display: block; }
 details p, article p { margin-top: 8px; }
 details summary { padding: 5px 0; }
 @media (max-width: 740px) {
